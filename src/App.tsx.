@@ -1,0 +1,1742 @@
+import React, { useMemo, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { Employee, Site, Service, Task, SiteWeekDays } from "@shared/schema";
+
+// ========================
+// API Client
+// ========================
+const api = {
+  // Employees
+  getEmployees: async (): Promise<Employee[]> => {
+    const res = await fetch("/api/employees");
+    if (!res.ok) throw new Error("Failed to fetch employees");
+    return res.json();
+  },
+  createEmployee: async (data: { name: string }): Promise<Employee> => {
+    const res = await fetch("/api/employees", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to create employee");
+    return res.json();
+  },
+  updateEmployee: async (id: string, data: Partial<Employee>): Promise<Employee> => {
+    const res = await fetch(`/api/employees/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to update employee");
+    return res.json();
+  },
+  deleteEmployee: async (id: string): Promise<void> => {
+    const res = await fetch(`/api/employees/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Failed to delete employee");
+  },
+
+  // Sites
+  getSites: async (): Promise<Site[]> => {
+    const res = await fetch("/api/sites");
+    if (!res.ok) throw new Error("Failed to fetch sites");
+    return res.json();
+  },
+  createSite: async (data: { name: string; address?: string }): Promise<Site> => {
+    const res = await fetch("/api/sites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to create site");
+    return res.json();
+  },
+  updateSite: async (id: string, data: Partial<Site>): Promise<Site> => {
+    const res = await fetch(`/api/sites/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to update site");
+    return res.json();
+  },
+  deleteSite: async (id: string): Promise<void> => {
+    const res = await fetch(`/api/sites/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Failed to delete site");
+  },
+
+  // Services
+  getServices: async (): Promise<Service[]> => {
+    const res = await fetch("/api/services");
+    if (!res.ok) throw new Error("Failed to fetch services");
+    return res.json();
+  },
+  createService: async (data: { name: string; duration?: number }): Promise<Service> => {
+    const res = await fetch("/api/services", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to create service");
+    return res.json();
+  },
+  updateService: async (id: string, data: Partial<Service>): Promise<Service> => {
+    const res = await fetch(`/api/services/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to update service");
+    return res.json();
+  },
+  deleteService: async (id: string): Promise<void> => {
+    const res = await fetch(`/api/services/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Failed to delete service");
+  },
+
+  // Tasks
+  getTasks: async (): Promise<Task[]> => {
+    const res = await fetch("/api/tasks");
+    if (!res.ok) throw new Error("Failed to fetch tasks");
+    return res.json();
+  },
+  createTask: async (data: Omit<Task, "id">): Promise<Task> => {
+    const res = await fetch("/api/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to create task");
+    return res.json();
+  },
+  updateTask: async (id: string, data: Partial<Omit<Task, "id">>): Promise<Task> => {
+    const res = await fetch(`/api/tasks/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to update task");
+    return res.json();
+  },
+  deleteTask: async (id: string): Promise<void> => {
+    const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Failed to delete task");
+  },
+
+  // Site Week Days
+  getSiteWeekDays: async (): Promise<SiteWeekDays[]> => {
+    const res = await fetch("/api/site-week-days");
+    if (!res.ok) throw new Error("Failed to fetch site week days");
+    return res.json();
+  },
+  getSiteWeekDaysBySiteId: async (siteId: string): Promise<SiteWeekDays | null> => {
+    const res = await fetch(`/api/site-week-days/by-site/${siteId}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error("Failed to fetch site week days");
+    return res.json();
+  },
+  createSiteWeekDays: async (data: Omit<SiteWeekDays, "id">): Promise<SiteWeekDays> => {
+    const res = await fetch("/api/site-week-days", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to create site week days");
+    return res.json();
+  },
+  updateSiteWeekDays: async (siteId: string, data: Partial<Omit<SiteWeekDays, "id" | "siteId">>): Promise<SiteWeekDays> => {
+    const res = await fetch(`/api/site-week-days/${siteId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error("Failed to update site week days");
+    return res.json();
+  },
+};
+
+// ========================
+// Helpers
+// ========================
+const pad2 = (n) => String(n).padStart(2, "0");
+const parseHM = (str) => {
+  if (!str) return 0;
+  const [h, m] = String(str).split(":").map(Number);
+  return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
+};
+const formatHM = (min) => {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return `${pad2(h)}:${pad2(m)}`;
+};
+const todayISO = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+
+const getWeekDates = (isoDate) => {
+  const d = new Date(isoDate);
+  const weekday = (d.getDay() + 6) % 7;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - weekday);
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const dd = new Date(monday);
+    dd.setDate(monday.getDate() + i);
+    out.push(
+      `${dd.getFullYear()}-${pad2(dd.getMonth() + 1)}-${pad2(dd.getDate())}`
+    );
+  }
+  return out;
+};
+
+const getMonthDates = (isoDate) => {
+  const [Y, M] = isoDate.split("-").map(Number);
+  const out = [];
+  let d = new Date(Y, M - 1, 1);
+  while (d.getFullYear() === Y && d.getMonth() === M - 1) {
+    out.push(
+      `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+    );
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+};
+
+const weekdayIndexFromISO = (iso) => {
+  const d = new Date(iso);
+  return (d.getDay() + 6) % 7;
+};
+
+// ========================
+// Trajets via OSM / OSRM (gratuit)
+// ========================
+const TRANSPORT_FACTORS = {
+  car: 1,
+  pt: 1.8,
+  bike: 1.4,
+};
+
+async function geocodeAddress(address) {
+  const q = address?.trim();
+  if (!q) throw new Error("Adresse manquante");
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+    q
+  )}&limit=1&addressdetails=0`;
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) throw new Error("Nominatim " + res.status);
+  const data = await res.json();
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error("Adresse introuvable");
+  }
+  const { lat, lon } = data[0];
+  return { lat: Number(lat), lon: Number(lon) };
+}
+
+async function fetchRouteMinutes(from, to) {
+  const url = `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false&alternatives=false`;
+  const res = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!res.ok) throw new Error("OSRM " + res.status);
+  const data = await res.json();
+  const route = data?.routes?.[0];
+  if (!route) throw new Error("Route introuvable");
+  return route.duration / 60;
+}
+
+async function computeTravelMinutesBetweenSites(siteA, siteB, mode) {
+  if (!siteA?.address || !siteB?.address) return 10;
+  try {
+    const [from, to] = await Promise.all([
+      geocodeAddress(siteA.address),
+      geocodeAddress(siteB.address),
+    ]);
+    const baseMin = await fetchRouteMinutes(from, to);
+    const factor = TRANSPORT_FACTORS[mode] ?? 1;
+    return Math.round(baseMin * factor) || 5;
+  } catch (e) {
+    console.warn("Erreur calcul trajet, fallback 10min", e);
+    return 10;
+  }
+}
+
+// ========================
+// UI mini-composants
+// ========================
+const THEME = {
+  primary: "#111111",
+  gold: "#a87a3d",
+  pale: "#f8f4ee",
+  grid: "#e9e5de",
+};
+
+const Box = ({ title, right, children, style }) => (
+  <div
+    style={{
+      border: `1px solid ${THEME.grid}`,
+      borderRadius: 12,
+      padding: 14,
+      background: "#fff",
+      boxShadow: "0 1px 3px rgba(0,0,0,.03)",
+      ...style,
+    }}
+  >
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginBottom: 8,
+      }}
+    >
+      <div style={{ fontWeight: 800, color: THEME.primary }}>{title}</div>
+      <div>{right}</div>
+    </div>
+    {children}
+  </div>
+);
+
+const Row = ({ children, gap = 8, align = "center", wrap = true, style }) => (
+  <div
+    style={{
+      display: "flex",
+      gap,
+      alignItems: align,
+      flexWrap: wrap ? "wrap" : "nowrap",
+      ...style,
+    }}
+  >
+    {children}
+  </div>
+);
+
+const Input = (props) => (
+  <input
+    {...props}
+    value={props.value ?? ""}
+    style={{
+      padding: "8px 10px",
+      borderRadius: 10,
+      border: `1px solid ${THEME.grid}`,
+      minWidth: 0,
+      ...props.style,
+    }}
+  />
+);
+
+const Textarea = (props) => (
+  <textarea
+    {...props}
+    value={props.value ?? ""}
+    style={{
+      padding: "8px 10px",
+      borderRadius: 10,
+      border: `1px solid ${THEME.grid}`,
+      ...props.style,
+    }}
+  />
+);
+
+const Select = (props) => (
+  <select
+    {...props}
+    value={props.value ?? ""}
+    style={{
+      padding: "8px 10px",
+      borderRadius: 10,
+      border: `1px solid ${THEME.grid}`,
+      ...props.style,
+    }}
+  />
+);
+
+const Btn = ({ kind = "default", children, ...rest }) => (
+  <button
+    {...rest}
+    style={{
+      padding: "8px 12px",
+      borderRadius: 10,
+      border: `1px solid ${THEME.grid}`,
+      background: kind === "primary" ? THEME.primary : "#fff",
+      color: kind === "primary" ? "#fff" : THEME.primary,
+      cursor: "pointer",
+    }}
+  >
+    {children}
+  </button>
+);
+
+const Badge = ({ children }) => (
+  <span
+    style={{
+      background: THEME.pale,
+      border: `1px solid ${THEME.grid}`,
+      color: THEME.primary,
+      borderRadius: 999,
+      padding: "2px 8px",
+      fontSize: 12,
+    }}
+  >
+    {children}
+  </span>
+);
+
+// ========================
+// Composant principal
+// ========================
+export default function App() {
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState("planning");
+
+  // ========================
+  // TanStack Query Hooks
+  // ========================
+  const { data: employees = [] } = useQuery({
+    queryKey: ["employees"],
+    queryFn: api.getEmployees,
+  });
+
+  const { data: sites = [] } = useQuery({
+    queryKey: ["sites"],
+    queryFn: api.getSites,
+  });
+
+  const { data: services = [] } = useQuery({
+    queryKey: ["services"],
+    queryFn: api.getServices,
+  });
+
+  const { data: tasks = [] } = useQuery({
+    queryKey: ["tasks"],
+    queryFn: api.getTasks,
+  });
+
+  const { data: siteWeekDaysData = [] } = useQuery({
+    queryKey: ["siteWeekDays"],
+    queryFn: api.getSiteWeekDays,
+  });
+
+  // Convert siteWeekDaysData array to map for easier access
+  const weekDaysActiveBySite = useMemo(() => {
+    const map: Record<string, boolean[]> = {};
+    siteWeekDaysData.forEach((swd) => {
+      map[swd.siteId] = [
+        swd.monday,
+        swd.tuesday,
+        swd.wednesday,
+        swd.thursday,
+        swd.friday,
+        swd.saturday,
+        swd.sunday,
+      ];
+    });
+    return map;
+  }, [siteWeekDaysData]);
+
+  // ========================
+  // Mutations
+  // ========================
+  const createEmployeeMutation = useMutation({
+    mutationFn: api.createEmployee,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["employees"] }),
+  });
+
+  const updateEmployeeMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Employee> }) =>
+      api.updateEmployee(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["employees"] }),
+  });
+
+  const deleteEmployeeMutation = useMutation({
+    mutationFn: api.deleteEmployee,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["employees"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+
+  const createSiteMutation = useMutation({
+    mutationFn: api.createSite,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sites"] }),
+  });
+
+  const updateSiteMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Site> }) =>
+      api.updateSite(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["sites"] }),
+  });
+
+  const deleteSiteMutation = useMutation({
+    mutationFn: api.deleteSite,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sites"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+      queryClient.invalidateQueries({ queryKey: ["siteWeekDays"] });
+    },
+  });
+
+  const createServiceMutation = useMutation({
+    mutationFn: api.createService,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["services"] }),
+  });
+
+  const updateServiceMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Service> }) =>
+      api.updateService(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["services"] }),
+  });
+
+  const deleteServiceMutation = useMutation({
+    mutationFn: api.deleteService,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["services"] });
+      queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+
+  const createTaskMutation = useMutation({
+    mutationFn: api.createTask,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+
+  const updateTaskMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Omit<Task, "id">> }) =>
+      api.updateTask(id, data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: api.deleteTask,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+
+  const createOrUpdateSiteWeekDaysMutation = useMutation({
+    mutationFn: async ({ siteId, data }: { siteId: string; data: Partial<Omit<SiteWeekDays, "id" | "siteId">> }) => {
+      const existing = await api.getSiteWeekDaysBySiteId(siteId);
+      if (existing) {
+        return api.updateSiteWeekDays(siteId, data);
+      } else {
+        return api.createSiteWeekDays({ siteId, ...data } as any);
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["siteWeekDays"] }),
+  });
+
+  // ========================
+  // Local UI State
+  // ========================
+  const [planDate, setPlanDate] = useState(todayISO());
+  const [planEmployeeId, setPlanEmployeeId] = useState("");
+  const [planSiteId, setPlanSiteId] = useState("");
+  const [planServiceId, setPlanServiceId] = useState("");
+  const [planTransport, setPlanTransport] = useState("car");
+  const [useCustomStart, setUseCustomStart] = useState(false);
+  const [customStartTime, setCustomStartTime] = useState("16:00");
+  const [viewMode, setViewMode] = useState("day");
+
+  const DEFAULT_TRAVEL_MIN = 10;
+
+  const getCurrentSiteWeekDays = () => {
+    if (!planSiteId) return [true, true, true, true, true, false, false];
+    return (
+      weekDaysActiveBySite[planSiteId] || [
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+      ]
+    );
+  };
+
+  const updateCurrentSiteWeekDays = (newDays: boolean[]) => {
+    if (!planSiteId) return;
+    createOrUpdateSiteWeekDaysMutation.mutate({
+      siteId: planSiteId,
+      data: {
+        monday: newDays[0],
+        tuesday: newDays[1],
+        wednesday: newDays[2],
+        thursday: newDays[3],
+        friday: newDays[4],
+        saturday: newDays[5],
+        sunday: newDays[6],
+      },
+    });
+  };
+
+  const currentEmployee =
+    employees.find((e) => e.id === planEmployeeId) || null;
+
+  const weekDates = useMemo(() => getWeekDates(planDate), [planDate]);
+
+  const tasksForDay = useMemo(() => {
+    if (!currentEmployee) return [];
+    return tasks
+      .filter(
+        (t) => t.date === planDate && t.employeeId === currentEmployee.id
+      )
+      .sort((a, b) => parseHM(a.startAt) - parseHM(b.startAt));
+  }, [tasks, planDate, currentEmployee]);
+
+  const tasksByDateForWeek = useMemo(() => {
+    if (!currentEmployee) return {};
+    const map = {};
+    weekDates.forEach((d) => (map[d] = []));
+    tasks.forEach((t) => {
+      if (t.employeeId === currentEmployee.id && weekDates.includes(t.date)) {
+        map[t.date].push(t);
+      }
+    });
+    Object.values(map).forEach((list: any) =>
+      list.sort((a, b) => parseHM(a.startAt) - parseHM(b.startAt))
+    );
+    return map;
+  }, [tasks, weekDates, currentEmployee]);
+
+  const tasksByDateForMonth = useMemo(() => {
+    if (!currentEmployee) return {};
+    const map = {};
+    if (!planDate) return map;
+    const [Y, M] = planDate.split("-").map(Number);
+    tasks.forEach((t) => {
+      if (t.employeeId !== currentEmployee.id) return;
+      if (!t.date) return;
+      const [y2, m2] = t.date.split("-").map(Number);
+      if (y2 === Y && m2 === M) {
+        if (!map[t.date]) map[t.date] = [];
+        map[t.date].push(t);
+      }
+    });
+    Object.values(map).forEach((list: any) =>
+      list.sort((a, b) => parseHM(a.startAt) - parseHM(b.startAt))
+    );
+    return map;
+  }, [tasks, currentEmployee, planDate]);
+
+  const addTask = async () => {
+    if (!planEmployeeId) return alert("Sélectionne un salarié");
+    if (!planSiteId) return alert("Sélectionne un chantier");
+    if (!planServiceId) return alert("Sélectionne une prestation");
+
+    const service = services.find((s) => s.id === planServiceId);
+    const duration = service ? service.duration : 60;
+
+    const weekDaysActive = getCurrentSiteWeekDays();
+
+    let targetDates = [];
+    if (viewMode === "day") {
+      targetDates = [planDate];
+    } else if (viewMode === "week") {
+      targetDates = weekDates.filter((_, idx) => weekDaysActive[idx]);
+    } else if (viewMode === "month") {
+      const allMonth = getMonthDates(planDate);
+      targetDates = allMonth.filter((d) => {
+        const idx = weekdayIndexFromISO(d);
+        return weekDaysActive[idx];
+      });
+    }
+
+    if (targetDates.length === 0) {
+      return alert("Aucun jour sélectionné (check Lundi, Mardi, etc.)");
+    }
+
+    let accTasks = [...tasks];
+    const created = [];
+    const currentSite = sites.find((s) => s.id === planSiteId);
+
+    for (const date of targetDates) {
+      const dayTasks = accTasks
+        .filter((t) => t.employeeId === planEmployeeId && t.date === date)
+        .sort((a, b) => parseHM(a.startAt) - parseHM(b.startAt));
+
+      let startMin;
+      let travelMin = 0;
+
+      if (useCustomStart && customStartTime) {
+        startMin = parseHM(customStartTime);
+      } else if (dayTasks.length === 0) {
+        startMin = parseHM(customStartTime || "08:00");
+      } else {
+        const last = dayTasks[dayTasks.length - 1];
+        const lastService = services.find((s) => s.id === last.serviceId);
+        const lastDuration = lastService ? lastService.duration : 60;
+        const lastEnd = parseHM(last.startAt) + lastDuration;
+
+        const lastSite = sites.find((s) => s.id === last.siteId);
+        travelMin = DEFAULT_TRAVEL_MIN;
+        if (lastSite && currentSite) {
+          travelMin = await computeTravelMinutesBetweenSites(
+            lastSite,
+            currentSite,
+            planTransport
+          );
+        }
+        startMin = lastEnd + travelMin;
+      }
+
+      const newTaskData = {
+        date,
+        employeeId: planEmployeeId,
+        siteId: planSiteId,
+        serviceId: planServiceId,
+        transport: planTransport,
+        startAt: formatHM(startMin),
+        isTimeForced: useCustomStart,
+        travelMinutes: travelMin,
+      };
+
+      await createTaskMutation.mutateAsync(newTaskData);
+      
+      accTasks.push({ id: "temp", ...newTaskData } as any);
+      created.push(newTaskData);
+    }
+
+    setUseCustomStart(false);
+    alert(`${created.length} intervention(s) ajoutée(s).`);
+  };
+
+  const updateTask = (id: string, patch: Partial<Omit<Task, "id">>) => {
+    updateTaskMutation.mutate({ id, data: patch });
+  };
+
+  const deleteTask = (id: string) => {
+    deleteTaskMutation.mutate(id);
+  };
+
+  const optimizeDay = async () => {
+    if (!currentEmployee) {
+      alert("Choisis d'abord un salarié");
+      return;
+    }
+    const dayList = tasks
+      .filter(
+        (t) => t.employeeId === currentEmployee.id && t.date === planDate
+      )
+      .sort((a, b) => parseHM(a.startAt) - parseHM(b.startAt));
+
+    if (dayList.length < 2) {
+      alert("Ce jour n'a pas assez de chantiers pour optimiser.");
+      return;
+    }
+
+    const copy = [...dayList].map((t) => ({ ...t }));
+
+    const forcedTasks = copy.filter(t => t.isTimeForced);
+    const nonForcedTasks = copy.filter(t => !t.isTimeForced);
+
+    nonForcedTasks.sort((a, b) => {
+      const siteA = sites.find((s) => s.id === a.siteId)?.name || "";
+      const siteB = sites.find((s) => s.id === b.siteId)?.name || "";
+      return siteA.localeCompare(siteB, "fr");
+    });
+
+    const allTasks = [...forcedTasks, ...nonForcedTasks].sort((a, b) => {
+      if (a.isTimeForced && b.isTimeForced) {
+        return parseHM(a.startAt) - parseHM(b.startAt);
+      }
+      if (a.isTimeForced) return -1;
+      if (b.isTimeForced) return 1;
+      return 0;
+    });
+
+    let cursorEnd = null;
+    let prevSite = null;
+    const optimized = [];
+
+    for (let i = 0; i < allTasks.length; i++) {
+      const t = allTasks[i];
+      const site = sites.find((s) => s.id === t.siteId);
+      const svc = services.find((s) => s.id === t.serviceId);
+      const dur = svc ? svc.duration : 60;
+      const mode = t.transport || planTransport;
+
+      let startMin;
+      let travelMin = 0;
+
+      if (t.isTimeForced) {
+        startMin = parseHM(t.startAt);
+      } else if (cursorEnd == null) {
+        startMin = parseHM(t.startAt || "08:00");
+      } else {
+        travelMin = DEFAULT_TRAVEL_MIN;
+        if (prevSite && site) {
+          travelMin = await computeTravelMinutesBetweenSites(
+            prevSite,
+            site,
+            mode
+          );
+        }
+        startMin = cursorEnd + travelMin;
+      }
+
+      cursorEnd = startMin + dur;
+      prevSite = site || prevSite;
+      optimized.push({ ...t, startAt: formatHM(startMin), travelMinutes: travelMin });
+    }
+
+    for (const optimizedTask of optimized) {
+      await updateTaskMutation.mutateAsync({
+        id: optimizedTask.id,
+        data: {
+          startAt: optimizedTask.startAt,
+          travelMinutes: optimizedTask.travelMinutes,
+        },
+      });
+    }
+
+    alert("Journée optimisée (ordre + trajets recalculés, heures forcées respectées)");
+  };
+
+  const escapeIcs = (s) =>
+    String(s)
+      .replace(/\\/g, "\\\\")
+      .replace(/\r?\n/g, "\\n")
+      .replace(/,/g, "\\,")
+      .replace(/;/g, "\\;");
+
+  const dtToIcsLocal = (dateStr, hm) => {
+    const [Y, M, D] = dateStr.split("-").map(Number);
+    const [h, m] = hm.split(":").map(Number);
+    return `${Y}${pad2(M)}${pad2(D)}T${pad2(h)}${pad2(m)}00`;
+  };
+
+  const exportICS = (tasksToExport, filename) => {
+    if (!currentEmployee) {
+      alert("Choisis d'abord un salarié");
+      return;
+    }
+    if (tasksToExport.length === 0) {
+      alert("Aucune intervention à exporter");
+      return;
+    }
+
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Planner Pro//FR",
+      "CALSCALE:GREGORIAN",
+      "METHOD:PUBLISH",
+      "X-WR-TIMEZONE:Europe/Paris",
+    ];
+    const TZID = "Europe/Paris";
+    const now = new Date();
+    const stamp = `${now.getUTCFullYear()}${pad2(
+      now.getUTCMonth() + 1
+    )}${pad2(now.getUTCDate())}T${pad2(now.getUTCHours())}${pad2(
+      now.getUTCMinutes()
+    )}${pad2(now.getUTCSeconds())}Z`;
+
+    tasksToExport.forEach((t) => {
+      const site = sites.find((s) => s.id === t.siteId);
+      const service = services.find((s) => s.id === t.serviceId);
+      const dur = service ? service.duration : 60;
+      const dtStart = dtToIcsLocal(t.date, t.startAt);
+      const dtEnd = dtToIcsLocal(t.date, formatHM(parseHM(t.startAt) + dur));
+      const summary = `${currentEmployee.name} — ${site?.name || "Chantier"}`;
+      const desc = `${service?.name || "Prestation"}`;
+      const uid = `${Math.random()}@plannerpro`;
+
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;TZID=${TZID}:${dtStart}`,
+        `DTEND;TZID=${TZID}:${dtEnd}`,
+        `SUMMARY:${escapeIcs(summary)}`,
+        `DESCRIPTION:${escapeIcs(desc)}`,
+        "END:VEVENT"
+      );
+    });
+
+    lines.push("END:VCALENDAR");
+
+    const blob = new Blob([lines.join("\r\n")], {
+      type: "text/calendar;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const exportPDF = (tasksToExport, title, subtitle) => {
+    if (!currentEmployee) {
+      alert("Choisis d'abord un salarié");
+      return;
+    }
+    if (tasksToExport.length === 0) {
+      alert("Aucune intervention à exporter");
+      return;
+    }
+
+    const tasksByDate = {};
+    tasksToExport.forEach((t) => {
+      if (!tasksByDate[t.date]) tasksByDate[t.date] = [];
+      tasksByDate[t.date].push(t);
+    });
+
+    const sortedDates = Object.keys(tasksByDate).sort();
+    let rowsHtml = "";
+
+    sortedDates.forEach((date) => {
+      const dayLabel = new Date(date).toLocaleDateString("fr-FR", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+
+      rowsHtml += `<tr style="background:#f5f5f5"><td colspan="6" style="font-weight:bold;padding:8px;">${dayLabel}</td></tr>`;
+
+      tasksByDate[date]
+        .sort((a, b) => parseHM(a.startAt) - parseHM(b.startAt))
+        .forEach((t) => {
+          const site = sites.find((s) => s.id === t.siteId);
+          const svc = services.find((s) => s.id === t.serviceId);
+          const dur = svc ? svc.duration : 60;
+          const modeLabel =
+            t.transport === "pt"
+              ? "Transports"
+              : t.transport === "bike"
+              ? "Vélo"
+              : "Voiture";
+          const travelText = t.travelMinutes ? `${t.travelMinutes} min` : "-";
+          rowsHtml += `<tr>
+            <td>${t.startAt}</td>
+            <td>${site?.name || ""}</td>
+            <td>${svc?.name || ""}</td>
+            <td>${dur}</td>
+            <td>${modeLabel}</td>
+            <td>${travelText}</td>
+          </tr>`;
+        });
+    });
+
+    const w = window.open("", "_blank");
+    if (!w) {
+      alert("Pop-up bloqué : autorise les fenêtres pour télécharger le PDF.");
+      return;
+    }
+
+    w.document.write(`
+      <html>
+      <head>
+        <title>${title}</title>
+        <style>
+          @page { size: A4 landscape; margin: 10mm; }
+          body { font-family: Arial, sans-serif; }
+          h1 { font-size: 20px; margin-bottom: 4px; }
+          h2 { font-size: 14px; margin-top: 0; color:#555; }
+          table { width:100%; border-collapse: collapse; margin-top: 12px; }
+          th, td { border:1px solid #ccc; padding:6px 8px; font-size:12px; }
+          th { background:#f0f0f0; text-align:left; }
+        </style>
+      </head>
+      <body>
+        <h1>${title}</h1>
+        <h2>${subtitle}</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Heure</th>
+              <th>Chantier</th>
+              <th>Prestation</th>
+              <th>Durée (min)</th>
+              <th>Transport</th>
+              <th>Temps trajet</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </body>
+      </html>
+    `);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 100);
+  };
+
+  const exportCurrentView = (format) => {
+    if (!currentEmployee) {
+      alert("Choisis d'abord un salarié");
+      return;
+    }
+
+    let tasksToExport = [];
+    let filename = "";
+    let title = "";
+    let subtitle = "";
+
+    if (viewMode === "day") {
+      tasksToExport = tasksForDay;
+      filename = `planning_${currentEmployee.name}_${planDate}.${format}`;
+      title = "Planning interventions";
+      subtitle = `${currentEmployee.name} – ${planDate}`;
+    } else if (viewMode === "week") {
+      const allWeekTasks = [];
+      Object.entries(tasksByDateForWeek).forEach(([date, list]) => {
+        allWeekTasks.push(...list);
+      });
+      tasksToExport = allWeekTasks;
+      const [firstDay] = weekDates;
+      const lastDay = weekDates[weekDates.length - 1];
+      filename = `planning_${currentEmployee.name}_semaine_${firstDay}.${format}`;
+      title = "Planning interventions - Semaine";
+      subtitle = `${currentEmployee.name} – Du ${firstDay} au ${lastDay}`;
+    } else if (viewMode === "month") {
+      const allMonthTasks = [];
+      Object.entries(tasksByDateForMonth).forEach(([date, list]) => {
+        allMonthTasks.push(...list);
+      });
+      tasksToExport = allMonthTasks;
+      const [Y, M] = planDate.split("-");
+      filename = `planning_${currentEmployee.name}_${Y}-${M}.${format}`;
+      title = "Planning interventions - Mois";
+      subtitle = `${currentEmployee.name} – ${Y}-${M}`;
+    }
+
+    if (format === "ics") {
+      exportICS(tasksToExport, filename);
+    } else if (format === "pdf") {
+      exportPDF(tasksToExport, title, subtitle);
+    }
+  };
+
+  const [newEmpName, setNewEmpName] = useState("");
+  const addEmployee = () => {
+    if (!newEmpName.trim()) return;
+    createEmployeeMutation.mutate({ name: newEmpName.trim() });
+    setNewEmpName("");
+  };
+  const updateEmployee = (id: string, patch: Partial<Employee>) => {
+    updateEmployeeMutation.mutate({ id, data: patch });
+  };
+  const deleteEmployee = (id: string) => {
+    deleteEmployeeMutation.mutate(id);
+    if (planEmployeeId === id) setPlanEmployeeId("");
+  };
+
+  const [newSiteName, setNewSiteName] = useState("");
+  const [newSiteAddress, setNewSiteAddress] = useState("");
+  const addSite = () => {
+    if (!newSiteName.trim()) return;
+    createSiteMutation.mutate({
+      name: newSiteName.trim(),
+      address: newSiteAddress.trim() || undefined,
+    });
+    setNewSiteName("");
+    setNewSiteAddress("");
+  };
+  const updateSite = (id: string, patch: Partial<Site>) => {
+    updateSiteMutation.mutate({ id, data: patch });
+  };
+  const deleteSite = (id: string) => {
+    deleteSiteMutation.mutate(id);
+    if (planSiteId === id) setPlanSiteId("");
+  };
+
+  const [newServiceName, setNewServiceName] = useState("");
+  const [newServiceDuration, setNewServiceDuration] = useState("60");
+  const addService = () => {
+    if (!newServiceName.trim()) return;
+    const d = Number(newServiceDuration || 0);
+    createServiceMutation.mutate({
+      name: newServiceName.trim(),
+      duration: d,
+    });
+    setNewServiceName("");
+    setNewServiceDuration("60");
+  };
+  const updateService = (id: string, patch: Partial<Service>) => {
+    updateServiceMutation.mutate({ id, data: patch });
+  };
+  const deleteService = (id: string) => {
+    deleteServiceMutation.mutate(id);
+    if (planServiceId === id) setPlanServiceId("");
+  };
+
+  const DAYS_LABEL = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+  const toggleWeekday = (idx) => {
+    const current = getCurrentSiteWeekDays();
+    const newDays = [...current];
+    newDays[idx] = !newDays[idx];
+    updateCurrentSiteWeekDays(newDays);
+  };
+
+  const renderPlanningRightPanel = () => {
+    if (!currentEmployee) {
+      return (
+        <div style={{ fontSize: 14, color: "#666" }}>
+          Sélectionne d'abord un salarié.
+        </div>
+      );
+    }
+
+    if (viewMode === "day") {
+      if (tasksForDay.length === 0) {
+        return (
+          <div style={{ fontSize: 14, color: "#666" }}>
+            Aucune intervention ce jour.
+          </div>
+        );
+      }
+      return (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            maxHeight: 420,
+            overflow: "auto",
+          }}
+        >
+          {tasksForDay.map((t, idx) => {
+            const site = sites.find((s) => s.id === t.siteId);
+            const svc = services.find((s) => s.id === t.serviceId);
+            const modeLabel =
+              t.transport === "pt"
+                ? "Transports en commun"
+                : t.transport === "bike"
+                ? "Vélo"
+                : "Voiture";
+            return (
+              <div
+                key={t.id}
+                style={{
+                  border: "1px solid #eee",
+                  borderRadius: 10,
+                  padding: 10,
+                  background: t.isTimeForced ? "#fffbea" : "#fff",
+                }}
+              >
+                <Row gap={6}>
+                  <Input
+                    type="time"
+                    style={{ width: 90 }}
+                    value={t.startAt}
+                    onChange={(e) =>
+                      updateTask(t.id, { startAt: e.target.value })
+                    }
+                  />
+                  <Select
+                    value={t.siteId}
+                    onChange={(e) =>
+                      updateTask(t.id, { siteId: e.target.value })
+                    }
+                  >
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    value={t.serviceId}
+                    onChange={(e) =>
+                      updateTask(t.id, { serviceId: e.target.value })
+                    }
+                  >
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    value={t.transport || "car"}
+                    onChange={(e) =>
+                      updateTask(t.id, { transport: e.target.value })
+                    }
+                  >
+                    <option value="car">Voiture</option>
+                    <option value="pt">Transports en commun</option>
+                    <option value="bike">Vélo</option>
+                  </Select>
+                  <Btn onClick={() => deleteTask(t.id)}>Supprimer</Btn>
+                </Row>
+                <div style={{ fontSize: 12, color: "#777", marginTop: 4 }}>
+                  {site?.name || "Chantier"} •{" "}
+                  {svc ? `${svc.duration} min` : "durée inconnue"} • {modeLabel}
+                  {t.isTimeForced && <span style={{ marginLeft: 8, background: "#fbbf24", padding: "2px 6px", borderRadius: 4, fontSize: 11 }}>⏰ Heure forcée</span>}
+                </div>
+                {idx > 0 && t.travelMinutes > 0 && (
+                  <div style={{ fontSize: 11, color: "#059669", marginTop: 2, background: "#d1fae5", padding: "4px 8px", borderRadius: 6 }}>
+                    🚗 Temps de trajet depuis le chantier précédent : <strong>{t.travelMinutes} min</strong>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (viewMode === "week") {
+      return (
+        <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
+          {weekDates.map((d, i) => {
+            const list = tasksByDateForWeek[d] || [];
+            const label = `${DAYS_LABEL[i]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+            return (
+              <div
+                key={d}
+                style={{
+                  flex: "0 0 170px",
+                  border: "1px solid #eee",
+                  borderRadius: 10,
+                  padding: 8,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    marginBottom: 4,
+                    color: "#333",
+                  }}
+                >
+                  {label}
+                </div>
+                {list.length === 0 && (
+                  <div style={{ fontSize: 12, color: "#aaa" }}>—</div>
+                )}
+                {list.map((t) => {
+                  const site = sites.find((s) => s.id === t.siteId);
+                  const modeLabel =
+                    t.transport === "pt"
+                      ? "TC"
+                      : t.transport === "bike"
+                      ? "Vélo"
+                      : "Voiture";
+                  return (
+                    <div
+                      key={t.id}
+                      style={{
+                        fontSize: 12,
+                        padding: "4px 6px",
+                        borderRadius: 6,
+                        background: t.isTimeForced ? "#fffbea" : "#f7f7f7",
+                        marginBottom: 4,
+                      }}
+                    >
+                      <strong>{t.startAt}</strong> – {site?.name || "Chantier"}
+                      <span style={{ marginLeft: 4, fontSize: 11 }}>
+                        ({modeLabel})
+                      </span>
+                      {t.travelMinutes > 0 && (
+                        <div style={{ fontSize: 10, color: "#059669" }}>
+                          🚗 {t.travelMinutes}min
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (viewMode === "month") {
+      const dates = Object.keys(tasksByDateForMonth).sort();
+      if (dates.length === 0) {
+        return (
+          <div style={{ fontSize: 14, color: "#666" }}>
+            Aucune intervention pour ce mois.
+          </div>
+        );
+      }
+      return (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+            maxHeight: 420,
+            overflow: "auto",
+          }}
+        >
+          {dates.map((d) => {
+            const idx = weekdayIndexFromISO(d);
+            const list = tasksByDateForMonth[d];
+            const label = `${DAYS_LABEL[idx]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
+            return (
+              <div
+                key={d}
+                style={{
+                  border: "1px solid #eee",
+                  borderRadius: 10,
+                  padding: 8,
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 700,
+                    marginBottom: 4,
+                    color: "#333",
+                  }}
+                >
+                  {label}
+                </div>
+                {list.map((t) => {
+                  const site = sites.find((s) => s.id === t.siteId);
+                  const svc = services.find((s) => s.id === t.serviceId);
+                  const modeLabel =
+                    t.transport === "pt"
+                      ? "TC"
+                      : t.transport === "bike"
+                      ? "Vélo"
+                      : "Voiture";
+                  return (
+                    <div key={t.id} style={{ fontSize: 12, marginBottom: 2 }}>
+                      <strong>{t.startAt}</strong> – {site?.name || "Chantier"}{" "}
+                      ({svc?.name || "Prestation"}, {modeLabel})
+                      {t.travelMinutes > 0 && (
+                        <span style={{ marginLeft: 4, fontSize: 10, color: "#059669" }}>
+                          [🚗 {t.travelMinutes}min]
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return null;
+  };
+
+  const weekDaysActive = getCurrentSiteWeekDays();
+
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "linear-gradient(#fafafa,#ffffff)",
+        color: THEME.primary,
+      }}
+    >
+      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "18px 16px" }}>
+        <Row style={{ justifyContent: "space-between" }}>
+          <Row gap={10} align="center">
+            <div
+              style={{
+                fontSize: 22,
+                fontWeight: 900,
+                letterSpacing: 1,
+                color: THEME.primary,
+              }}
+            >
+              Planner Pro
+            </div>
+            <Badge>Marie-Eugénie</Badge>
+          </Row>
+          <Row>
+            <Btn
+              kind={tab === "planning" ? "primary" : "default"}
+              onClick={() => setTab("planning")}
+            >
+              Planning
+            </Btn>
+            <Btn
+              kind={tab === "employees" ? "primary" : "default"}
+              onClick={() => setTab("employees")}
+            >
+              Salariés
+            </Btn>
+            <Btn
+              kind={tab === "sites" ? "primary" : "default"}
+              onClick={() => setTab("sites")}
+            >
+              Chantiers
+            </Btn>
+            <Btn
+              kind={tab === "services" ? "primary" : "default"}
+              onClick={() => setTab("services")}
+            >
+              Prestations
+            </Btn>
+          </Row>
+        </Row>
+
+        <div style={{ height: 12 }} />
+
+        {tab === "planning" && (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1.2fr 0.8fr",
+              gap: 16,
+            }}
+          >
+            <Box
+              title="Créer une intervention"
+              right={
+                <Row gap={8}>
+                  {viewMode === "day" && (
+                    <Btn onClick={optimizeDay}>Optimiser la journée</Btn>
+                  )}
+                  <Btn onClick={() => exportCurrentView("ics")}>
+                    Export ICS
+                  </Btn>
+                  <Btn onClick={() => exportCurrentView("pdf")}>
+                    Export PDF
+                  </Btn>
+                </Row>
+              }
+            >
+              <Row>
+                <div>
+                  <div style={{ fontSize: 12, color: "#555" }}>Date</div>
+                  <Input
+                    type="date"
+                    value={planDate}
+                    onChange={(e) => setPlanDate(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: "#555" }}>Salarié</div>
+                  <Select
+                    value={planEmployeeId}
+                    onChange={(e) => setPlanEmployeeId(e.target.value)}
+                  >
+                    <option value="">— choisir —</option>
+                    {employees.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: "#555" }}>Chantier</div>
+                  <Select
+                    value={planSiteId}
+                    onChange={(e) => setPlanSiteId(e.target.value)}
+                  >
+                    <option value="">— choisir —</option>
+                    {sites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <div style={{ fontSize: 12, color: "#555" }}>Prestation</div>
+                  <Select
+                    value={planServiceId}
+                    onChange={(e) => setPlanServiceId(e.target.value)}
+                  >
+                    <option value="">— choisir —</option>
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.duration} min)
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </Row>
+
+              <Row style={{ marginTop: 10, alignItems: "flex-end" }}>
+                <div>
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontSize: 13,
+                      color: "#333",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={useCustomStart}
+                      onChange={(e) => setUseCustomStart(e.target.checked)}
+                    />
+                    Forcer une heure pour ce chantier
+                  </label>
+                  <div style={{ marginTop: 4 }}>
+                    <Input
+                      type="time"
+                      disabled={!useCustomStart}
+                      value={customStartTime}
+                      onChange={(e) => setCustomStartTime(e.target.value)}
+                    />
+                  </div>
+                  <div style={{ fontSize: 11, color: "#777", marginTop: 2 }}>
+                    En vue <b>Mois</b> ou <b>Semaine</b>, le chantier sera créé
+                    sur tous les jours cochés (Lun, Mar, …) avec enchaînement
+                    automatique.
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 12, color: "#555" }}>Transport</div>
+                  <Select
+                    value={planTransport}
+                    onChange={(e) => setPlanTransport(e.target.value)}
+                  >
+                    <option value="car">Voiture</option>
+                    <option value="pt">Transports en commun</option>
+                    <option value="bike">Vélo</option>
+                  </Select>
+                  <div style={{ fontSize: 11, color: "#777", marginTop: 2 }}>
+                    Utilisé pour le calcul du temps de trajet entre les
+                    chantiers.
+                  </div>
+                </div>
+
+                <Btn kind="primary" onClick={addTask}>
+                  Ajouter au planning
+                </Btn>
+              </Row>
+
+              <div
+                style={{
+                  marginTop: 14,
+                  borderTop: "1px solid #eee",
+                  paddingTop: 8,
+                }}
+              >
+                <Row
+                  style={{ justifyContent: "space-between", marginBottom: 6 }}
+                >
+                  <Row gap={6}>
+                    <span style={{ fontSize: 12, color: "#555" }}>
+                      Vue planning :
+                    </span>
+                    <Btn
+                      kind={viewMode === "day" ? "primary" : "default"}
+                      onClick={() => setViewMode("day")}
+                    >
+                      Jour
+                    </Btn>
+                    <Btn
+                      kind={viewMode === "week" ? "primary" : "default"}
+                      onClick={() => setViewMode("week")}
+                    >
+                      Semaine
+                    </Btn>
+                    <Btn
+                      kind={viewMode === "month" ? "primary" : "default"}
+                      onClick={() => setViewMode("month")}
+                    >
+                      Mois
+                    </Btn>
+                  </Row>
+                  <Row gap={6}>
+                    <span
+                      style={{ fontSize: 12, color: "#555" }}
+                      title="Les jours sélectionnés ci-dessous s'appliquent au chantier choisi"
+                    >
+                      Jours pour ce chantier :
+                    </span>
+                    {DAYS_LABEL.map((d, idx) => (
+                      <label
+                        key={d}
+                        style={{
+                          fontSize: 11,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={weekDaysActive[idx]}
+                          onChange={() => toggleWeekday(idx)}
+                        />
+                        {d}
+                      </label>
+                    ))}
+                  </Row>
+                </Row>
+              </div>
+            </Box>
+
+            <Box
+              title={
+                (viewMode === "day"
+                  ? "Récap journée "
+                  : viewMode === "week"
+                  ? "Vue semaine "
+                  : "Vue mois ") +
+                (currentEmployee ? `(${currentEmployee.name})` : "")
+              }
+            >
+              {renderPlanningRightPanel()}
+            </Box>
+          </div>
+        )}
+
+        {tab === "employees" && (
+          <Box title="Salariés">
+            <Row style={{ marginBottom: 8 }}>
+              <Input
+                placeholder="Nom du salarié"
+                value={newEmpName}
+                onChange={(e) => setNewEmpName(e.target.value)}
+              />
+              <Btn kind="primary" onClick={addEmployee}>
+                Ajouter
+              </Btn>
+            </Row>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {employees.map((e) => (
+                <Row key={e.id}>
+                  <Input
+                    value={e.name}
+                    onChange={(ev) =>
+                      updateEmployee(e.id, { name: ev.target.value })
+                    }
+                    style={{ flex: 1 }}
+                  />
+                  <Btn onClick={() => deleteEmployee(e.id)}>Supprimer</Btn>
+                </Row>
+              ))}
+              {employees.length === 0 && (
+                <div style={{ fontSize: 14, color: "#777" }}>
+                  Aucun salarié pour l'instant.
+                </div>
+              )}
+            </div>
+          </Box>
+        )}
+
+        {tab === "sites" && (
+          <Box title="Chantiers">
+            <Row style={{ marginBottom: 8 }}>
+              <Input
+                placeholder="Nom du chantier"
+                value={newSiteName}
+                onChange={(e) => setNewSiteName(e.target.value)}
+              />
+              <Input
+                placeholder="Adresse (pour le calcul des trajets)"
+                value={newSiteAddress}
+                onChange={(e) => setNewSiteAddress(e.target.value)}
+                style={{ flex: 1 }}
+              />
+              <Btn kind="primary" onClick={addSite}>
+                Ajouter
+              </Btn>
+            </Row>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {sites.map((s) => (
+                <div
+                  key={s.id}
+                  style={{
+                    border: "1px solid #eee",
+                    borderRadius: 10,
+                    padding: 8,
+                  }}
+                >
+                  <Row>
+                    <Input
+                      value={s.name}
+                      onChange={(ev) =>
+                        updateSite(s.id, { name: ev.target.value })
+                      }
+                      style={{ flex: 1 }}
+                    />
+                  </Row>
+                  <Row style={{ marginTop: 4 }}>
+                    <Input
+                      placeholder="Adresse complète"
+                      value={s.address || ""}
+                      onChange={(ev) =>
+                        updateSite(s.id, { address: ev.target.value })
+                      }
+                      style={{ flex: 1, fontSize: 12 }}
+                    />
+                    <Btn onClick={() => deleteSite(s.id)}>Supprimer</Btn>
+                  </Row>
+                </div>
+              ))}
+              {sites.length === 0 && (
+                <div style={{ fontSize: 14, color: "#777" }}>
+                  Aucun chantier pour l'instant.
+                </div>
+              )}
+            </div>
+          </Box>
+        )}
+
+        {tab === "services" && (
+          <Box title="Prestations">
+            <Row style={{ marginBottom: 8 }}>
+              <Input
+                placeholder="Intitulé"
+                value={newServiceName}
+                onChange={(e) => setNewServiceName(e.target.value)}
+              />
+              <Input
+                placeholder="Durée (min)"
+                value={newServiceDuration}
+                onChange={(e) => setNewServiceDuration(e.target.value)}
+                style={{ width: 120 }}
+              />
+              <Btn kind="primary" onClick={addService}>
+                Ajouter
+              </Btn>
+            </Row>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {services.map((s) => (
+                <Row key={s.id}>
+                  <Input
+                    value={s.name}
+                    onChange={(ev) =>
+                      updateService(s.id, { name: ev.target.value })
+                    }
+                    style={{ flex: 1 }}
+                  />
+                  <Input
+                    value={String(s.duration)}
+                    onChange={(ev) =>
+                      updateService(s.id, {
+                        duration: Number(ev.target.value || 0),
+                      })
+                    }
+                    style={{ width: 100 }}
+                  />
+                  <Btn onClick={() => deleteService(s.id)}>Supprimer</Btn>
+                </Row>
+              ))}
+              {services.length === 0 && (
+                <div style={{ fontSize: 14, color: "#777" }}>
+                  Aucune prestation pour l'instant.
+                </div>
+              )}
+            </div>
+          </Box>
+        )}
+      </div>
+
+      <div
+        style={{
+          textAlign: "center",
+          fontSize: 12,
+          color: "#666",
+          padding: 12,
+        }}
+      >
+        Données sauvegardées automatiquement — Vue jour / semaine / mois —
+        Export PDF/ICS pour toutes les vues — Modes de transport + trajets
+        auto-calculés — Ajout multi-jours selon les jours cochés.
+      </div>
+    </div>
+  );
+}
